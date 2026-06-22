@@ -1,4 +1,14 @@
-export type DayState = 'none' | 'attended' | 'vacation';
+export type DayState = 'none' | 'office' | 'wfa' | 'time-off' | 'holiday';
+
+export const DAY_STATES: DayState[] = ['none', 'office', 'wfa', 'time-off', 'holiday'];
+
+export const STATE_LABEL: Record<DayState, string> = {
+  none: 'Not marked',
+  office: 'Office',
+  wfa: 'WFA',
+  'time-off': 'Time Off',
+  holiday: 'Company Holiday',
+};
 
 type Props = {
   date: Date;
@@ -9,14 +19,9 @@ type Props = {
 };
 
 export function DaySquare({ date, state, isWeekend, isToday, onCycle }: Props) {
-  const classes = ['day-square'];
+  const classes = ['day-square', `state-${state}`];
   if (isWeekend) classes.push('weekend');
-  if (state === 'attended') classes.push('attended');
-  if (state === 'vacation') classes.push('vacation');
   if (isToday) classes.push('today');
-
-  const stateLabel =
-    state === 'attended' ? ', attended' : state === 'vacation' ? ', vacation' : '';
 
   return (
     <button
@@ -24,16 +29,11 @@ export function DaySquare({ date, state, isWeekend, isToday, onCycle }: Props) {
       className={classes.join(' ')}
       onClick={onCycle}
       disabled={isWeekend}
-      aria-pressed={state === 'attended'}
-      aria-label={`Day ${date.getDate()}${stateLabel}`}
-      title={
-        isWeekend
-          ? 'Weekend'
-          : 'Click to cycle: empty → attended → vacation → empty'
-      }
+      aria-label={`Day ${date.getDate()}, ${STATE_LABEL[state]}`}
+      title={isWeekend ? 'Weekend' : `Click to cycle states`}
     >
       <span className="day-num">{date.getDate()}</span>
-      {state === 'vacation' && <span className="day-tag">V</span>}
+      {state !== 'none' && <span className="day-tag">{STATE_LABEL[state][0]}</span>}
     </button>
   );
 }

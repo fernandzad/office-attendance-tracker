@@ -1,26 +1,19 @@
-const ATTENDED_PREFIX = 'attendance-';
-const VACATION_PREFIX = 'vacation-';
+import type { DayState } from '../components/DaySquare';
 
-function loadSet(key: string): Set<string> {
+const PREFIX = 'days-';
+
+export function loadDays(monthKey: string): Record<string, DayState> {
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return new Set();
-    const arr = JSON.parse(raw);
-    if (!Array.isArray(arr)) return new Set();
-    return new Set(arr.filter((x): x is string => typeof x === 'string'));
+    const raw = localStorage.getItem(PREFIX + monthKey);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    return parsed as Record<string, DayState>;
   } catch {
-    return new Set();
+    return {};
   }
 }
 
-function saveSet(key: string, set: Set<string>): void {
-  localStorage.setItem(key, JSON.stringify([...set]));
+export function saveDays(monthKey: string, days: Record<string, DayState>): void {
+  localStorage.setItem(PREFIX + monthKey, JSON.stringify(days));
 }
-
-export const loadAttended = (monthKey: string) => loadSet(ATTENDED_PREFIX + monthKey);
-export const saveAttended = (monthKey: string, set: Set<string>) =>
-  saveSet(ATTENDED_PREFIX + monthKey, set);
-
-export const loadVacation = (monthKey: string) => loadSet(VACATION_PREFIX + monthKey);
-export const saveVacation = (monthKey: string, set: Set<string>) =>
-  saveSet(VACATION_PREFIX + monthKey, set);

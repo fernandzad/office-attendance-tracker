@@ -1,13 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MonthGrid } from './components/MonthGrid';
 import { StatsPanel } from './components/StatsPanel';
+import { DAY_STATES, STATE_LABEL, type DayState } from './components/DaySquare';
 import { dayKey, getMonthDays, monthKey } from './lib/dates';
-import {
-  loadAttended,
-  loadVacation,
-  saveAttended,
-  saveVacation,
-} from './lib/storage';
+import { loadDays, saveDays } from './lib/storage';
 import { computeStats } from './lib/stats';
 
 const MONTH_NAMES = [
@@ -15,80 +11,57 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
+const LEGEND_STATES: DayState[] = ['office', 'wfa', 'time-off', 'holiday'];
+
 export default function App() {
   const today = useMemo(() => new Date(), []);
   const year = today.getFullYear();
   const month = today.getMonth();
   const mKey = monthKey(today);
 
-  const [attended, setAttended] = useState<Set<string>>(() => loadAttended(mKey));
-  const [vacation, setVacation] = useState<Set<string>>(() => loadVacation(mKey));
+  const [days, setDays] = useState<Record<string, DayState>>(() => loadDays(mKey));
 
   useEffect(() => {
-    saveAttended(mKey, attended);
-  }, [mKey, attended]);
-
-  useEffect(() => {
-    saveVacation(mKey, vacation);
-  }, [mKey, vacation]);
+    saveDays(mKey, days);
+  }, [mKey, days]);
 
   const monthDays = useMemo(() => getMonthDays(year, month), [year, month]);
-  const stats = useMemo(
-    () => computeStats(monthDays, attended, vacation),
-    [monthDays, attended, vacation],
-  );
+  const stats = useMemo(() => computeStats(monthDays, days), [monthDays, days]);
 
-  // Cycle: none -> attended -> vacation -> none
   const cycle = (date: Date) => {
     const k = dayKey(date);
-    const isAttended = attended.has(k);
-    const isVacation = vacation.has(k);
-
-    if (!isAttended && !isVacation) {
-      setAttended((prev) => new Set(prev).add(k));
-    } else if (isAttended) {
-      setAttended((prev) => {
-        const n = new Set(prev);
-        n.delete(k);
-        return n;
-      });
-      setVacation((prev) => new Set(prev).add(k));
-    } else {
-      setVacation((prev) => {
-        const n = new Set(prev);
-        n.delete(k);
-        return n;
-      });
-    }
+    const current: DayState = days[k] ?? 'none';
+    const nextIndex = (DAY_STATES.indexOf(current) + 1) % DAY_STATES.length;
+    const next = DAY_STATES[nextIndex];
+    setDays((prev) => {
+      const updated = { ...prev };
+      if (next === 'none') delete updated[k];
+      else updated[k] = next;
+      return updated;
+    });
   };
 
   return (
     <div className="app">
       <header className="app-header">
         <h1>Office Attendance Tracker</h1>
-        <p className="subtitle">
-          {MONTH_NAMES[month]} {year}
-        </p>
+        <p className="subtitle">{MONTH_NAMES[month]} {year}</p>
       </header>
 
       <div className="legend">
-        <span className="legend-item">
-          <span className="swatch attended" /> Attended
-        </span>
-        <span className="legend-item">
-          <span className="swatch vacation" /> Vacation
-        </span>
-        <span className="legend-item">
-          <span className="swatch none" /> Not marked
-        </span>
+        {LEGEND_STATES.map((s) => (
+          <span key={s} className="legend-item">
+            <span className={`swatch state-${s}`} />
+            {STATE_LABEL[s]}
+          </span>
+        ))}
         <span className="legend-hint">Click a day to cycle through states</span>
       </div>
 
       <main className="app-main">
         <MonthGrid
           monthDays={monthDays}
-          attended={attended}
-          vacation={vacation}
+          days={days}
           today={today}
           onCycle={cycle}
         />
@@ -96,8 +69,8 @@ export default function App() {
       </main>
 
       <footer className="app-footer">
-        Vacation days are excluded from the average. Weeks where every working day is
-        marked as vacation are dropped entirely from the monthly calculation.
+        Office days count toward goal. WFA, Time Off, and Company Holidays are excluded.
+        Weeks where all working days are excluded are dropped from the average.
       </footer>
     </div>
   );

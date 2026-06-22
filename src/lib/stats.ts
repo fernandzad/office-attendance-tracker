@@ -1,9 +1,10 @@
+import type { DayState } from '../components/DaySquare';
 import { dayKey, getWeekKey, isWeekend } from './dates';
 
 export type WeekStat = {
   weekKey: string;
   count: number;
-  vacation: number;
+  availableDays: number;
   excluded: boolean;
 };
 export type Stats = {
@@ -11,56 +12,63 @@ export type Stats = {
   avg: number;
   passed: boolean;
   goal: number;
-  vacationDays: number;
   countedWeeks: number;
 };
 
 export const GOAL = 2;
+const FULL_WEEK_DAYS = 5;
 
 export function computeStats(
   monthDays: Date[],
-  attended: Set<string>,
-  vacation: Set<string>,
+  days: Record<string, DayState>,
 ): Stats {
-  type Acc = { attended: number; vacationWD: number; weekdayCount: number };
+  type Acc = { attended: number; availableDays: number };
   const byWeek = new Map<string, Acc>();
   const seenWeeks: string[] = [];
 
   for (const d of monthDays) {
     const wk = getWeekKey(d);
     if (!byWeek.has(wk)) {
-      byWeek.set(wk, { attended: 0, vacationWD: 0, weekdayCount: 0 });
+      byWeek.set(wk, { attended: 0, availableDays: 0 });
       seenWeeks.push(wk);
     }
     if (isWeekend(d)) continue;
     const acc = byWeek.get(wk)!;
-    acc.weekdayCount++;
-    const k = dayKey(d);
-    if (vacation.has(k)) acc.vacationWD++;
-    else if (attended.has(k)) acc.attended++;
+    const state: DayState = days[dayKey(d)] ?? 'none';
+    if (state === 'office') {
+      acc.attended++;
+      acc.availableDays++;
+    } else if (state === 'none') {
+      acc.availableDays++;
+    }
+    // wfa, time-off, holiday → excluded from both
   }
 
   const weeks: WeekStat[] = seenWeeks.map((w) => {
     const a = byWeek.get(w)!;
-    const excluded = a.weekdayCount > 0 && a.vacationWD === a.weekdayCount;
-    return { weekKey: w, count: a.attended, vacation: a.vacationWD, excluded };
+    return {
+      weekKey: w,
+      count: a.attended,
+      availableDays: a.availableDays,
+      excluded: a.availableDays === 0,
+    };
   });
 
   const counted = weeks.filter((w) => !w.excluded);
-  const total = counted.reduce((s, w) => s + w.count, 0);
-  const avg = counted.length ? total / counted.length : 0;
+  const totalAttended = counted.reduce((s, w) => s + w.count, 0);
+  const totalAvailable = counted.reduce((s, w) => s + w.availableDays, 0);
 
-  let vacationDays = 0;
-  for (const d of monthDays) {
-    if (!isWeekend(d) && vacation.has(dayKey(d))) vacationDays++;
-  }
+  // Normalize to equivalent full-week rate.
+  // If you attend exactly GOAL/5 fraction of available days → avg = GOAL exactly.
+  const avg = totalAvailable > 0
+    ? (totalAttended / totalAvailable) * FULL_WEEK_DAYS
+    : 0;
 
   return {
     weeks,
     avg,
-    passed: counted.length > 0 && avg >= GOAL,
+    passed: avg >= GOAL,
     goal: GOAL,
-    vacationDays,
     countedWeeks: counted.length,
   };
 }
